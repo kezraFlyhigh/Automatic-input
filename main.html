@@ -36,22 +36,29 @@
         }
 
         function SuitcaseGame() {
-            const [items, setItems] = useState(['toothbrush']);
+            const getInitialWord = () => wordList[Math.floor(Math.random() * wordList.length)];
+            const [items, setItems] = useState(() => [getInitialWord()]);
             const [gameState, setGameState] = useState('playing');
             const [message, setMessage] = useState('');
             const [hiddenWords, setHiddenWords] = useState(new Set());
+            const [userAnswer, setUserAnswer] = useState('');
 
             useEffect(() => {
+                // Set up timers to hide each word after 10 seconds
                 const timers = items.map((_, index) => {
-                    return setTimeout(() => {
-                        setHiddenWords(prev => new Set([...prev, index]));
-                    }, 10000);
+                    // Only set timer if this word isn't already hidden
+                    if (!hiddenWords.has(index)) {
+                        return setTimeout(() => {
+                            setHiddenWords(prev => new Set([...prev, index]));
+                        }, 10000);
+                    }
+                    return null;
                 });
 
                 return () => {
-                    timers.forEach(timer => clearTimeout(timer));
+                    timers.forEach(timer => timer && clearTimeout(timer));
                 };
-            }, [items]);
+            }, [items, hiddenWords]);
 
             const addRandomItem = () => {
                 const availableWords = wordList.filter(word => !items.includes(word));
@@ -64,31 +71,50 @@
                 const randomItem = availableWords[Math.floor(Math.random() * availableWords.length)];
                 const newItems = [...items, randomItem];
                 setItems(newItems);
-                setMessage(`Added "${randomItem}"! Now remember all ${newItems.length} items.`);
-                setHiddenWords(new Set());
+                setMessage(`Item added! Now remember all ${newItems.length} items.`);
+                // Hidden words are cleared by useEffect when items change
             };
 
             const handleRecall = () => {
-                const userRecall = prompt('Type all items in order, separated by commas:');
+                const userRecall = prompt('Type all items (any order), separated by commas:');
                 
                 if (userRecall === null) return;
                 
-                const userItems = userRecall.split(',').map(item => item.trim().toLowerCase());
+                setUserAnswer(userRecall);
                 
-                if (JSON.stringify(userItems) === JSON.stringify(items)) {
-                    setMessage('🎉 Perfect! You remembered everything correctly!');
+                const userItems = userRecall.split(',').map(item => item.trim().toLowerCase()).sort();
+                const correctItems = [...items].sort();
+                
+                if (JSON.stringify(userItems) === JSON.stringify(correctItems)) {
+                    setMessage('🎉 Perfect! You remembered all the items correctly! Adding another item...');
                     setGameState('won');
+                    setTimeout(() => {
+                        addRandomItem();
+                        setGameState('playing');
+                        setUserAnswer('');
+                    }, 2000);
                 } else {
-                    setMessage('❌ Not quite right. Try again!');
+                    setMessage('❌ Not quite right. Some items are missing or incorrect. Check your answer below!');
                     setGameState('lost');
                 }
             };
 
+            const showAllWords = () => {
+                setHiddenWords(new Set());
+                setMessage('💡 All words revealed!');
+            };
+
             const resetGame = () => {
-                setItems(['toothbrush']);
+                const newRandomWord = wordList[Math.floor(Math.random() * wordList.length)];
+                setItems([newRandomWord]);
                 setGameState('playing');
                 setMessage('');
                 setHiddenWords(new Set());
+                setUserAnswer('');
+                setTimeout(() => {
+                    setMessage('New game started!');
+                    setTimeout(() => setMessage(''), 2000);
+                }, 0);
             };
 
             const renderSentence = () => {
@@ -141,18 +167,33 @@
                                 </div>
                             )}
 
+                            {userAnswer && gameState !== 'playing' && (
+                                <div className="mb-6 p-4 rounded-lg bg-gray-50 border border-gray-300">
+                                    <div className="font-semibold text-gray-700 mb-2">Your Answer:</div>
+                                    <div className="text-gray-800">{userAnswer}</div>
+                                    <div className="font-semibold text-gray-700 mt-4 mb-2">Correct Answer:</div>
+                                    <div className="text-gray-800">{items.join(', ')}</div>
+                                </div>
+                            )}
+
                             {gameState === 'playing' && (
-                                <div className="mb-6">
+                                <div className="mb-6 flex gap-3">
                                     <button
                                         onClick={addRandomItem}
-                                        className="w-full px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium text-lg"
+                                        className="flex-1 px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium text-lg"
                                     >
                                         Add Random Item
+                                    </button>
+                                    <button
+                                        onClick={showAllWords}
+                                        className="flex-1 px-6 py-3 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors font-medium text-lg"
+                                    >
+                                        Show All Words
                                     </button>
                                 </div>
                             )}
 
-                            <div className="flex gap-3">
+                            <div className="flex gap-3 mb-4">
                                 <button
                                     onClick={handleRecall}
                                     disabled={gameState !== 'playing'}
@@ -174,7 +215,8 @@
                                     <li>Memorize the current list of items</li>
                                     <li>Click "Add Random Item" to make the list longer</li>
                                     <li>Watch as words disappear after 10 seconds!</li>
-                                    <li>Click "Test My Memory" when ready to recall all items</li>
+                                    <li>Click "Show All Words" if you need to see them again</li>
+                                    <li>Click "Test My Memory" and type all items (any order is fine!)</li>
                                 </ol>
                             </div>
                         </div>
